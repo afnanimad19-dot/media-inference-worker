@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Higgsfield Test Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330;
+    --border: #2a3140; --text: #e6edf3; --muted: #8b949e;
+    --accent: #4c8dff; --accent2: #2ea043; --danger: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 12px 18px;
+    border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .keychip {
+    margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--muted); background: var(--panel2);
+  }
+  .keychip.ok { color: #7ee787; border-color: #2c4a30; }
+  .keychip.bad { color: var(--danger); border-color: #4a2c2c; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 0; height: calc(100vh - 50px); }
+  .controls { padding: 18px; border-right: 1px solid var(--border); overflow-y: auto; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 6px; }
+  select, textarea, button, input {
+    width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit;
+  }
+  textarea { resize: vertical; min-height: 90px; }
+  button { cursor: pointer; }
+  .btn-primary {
+    margin-top: 16px; background: var(--accent); border-color: var(--accent);
+    color: #fff; font-weight: 600; padding: 12px;
+  }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+  .log {
+    margin-top: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; background: #0a0d12; border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px; min-height: 60px; max-height: 220px;
+    overflow-y: auto; white-space: pre-wrap; color: var(--muted);
+  }
+  .log .ok { color: #7ee787; } .log .err { color: var(--danger); } .log .info { color: var(--accent); }
+  .stage { position: relative; display: flex; flex-direction: column; }
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  .toolbar button {
+    width: auto; padding: 6px 10px; font-size: 13px; background: var(--panel2);
+  }
+  .toolbar button:hover { border-color: var(--accent); }
+  .toolbar .spacer { flex: 1; }
+  .toolbar .zoomlevel { color: var(--muted); font-size: 12px; min-width: 48px; text-align: center; }
+  .viewport {
+    flex: 1; overflow: hidden; position: relative; background:
+      repeating-conic-gradient(#12161d 0% 25%, #0d1117 0% 50%) 50% / 24px 24px;
+    display: flex; align-items: center; justify-content: center; cursor: grab;
+  }
+  .viewport.dragging { cursor: grabbing; }
+  .viewport .media { transform-origin: center center; transition: transform .05s linear; user-select: none; }
+  .viewport img.media { max-width: 92%; max-height: 92%; display: block; -webkit-user-drag: none; }
+  .viewport video.media { max-width: 92%; max-height: 92%; display: block; background: #000; }
+  .placeholder { color: var(--muted); text-align: center; padding: 40px; }
+  .placeholder .big { font-size: 15px; color: var(--text); margin-bottom: 6px; }
+  .spinner {
+    width: 34px; height: 34px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 14px;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎛️ Higgsfield Test Dashboard</h1>
+  <span id="keychip" class="keychip">checking key…</span>
+</header>
+<main>
+  <section class="controls">
+    <label for="model">Model</label>
+    <select id="model">
+      <optgroup label="Image">
+        <option value="qwen-image-3">qwen-image-3</option>
+        <option value="nano-banana-2-lite">nano-banana-2-lite</option>
+        <option value="gpt-image-2">gpt-image-2</option>
+      </optgroup>
+      <optgroup label="Video">
+        <option value="minimax-h3">minimax-h3</option>
+        <option value="ltx-2.5-pro">ltx-2.5-pro</option>
+        <option value="kling-3.0">kling-3.0</option>
+        <option value="veo-3.1-fast">veo-3.1-fast</option>
+      </optgroup>
+    </select>
+
+    <label for="prompt">Prompt</label>
+    <textarea id="prompt" placeholder="Editorial portrait, hard flash, 35mm grain">Editorial portrait, hard flash, 35mm grain</textarea>
+
+    <button id="go" class="btn-primary">Generate</button>
+    <div class="hint">Videos can take a while — the job is polled until it finishes.</div>
+
+    <label>Activity</label>
+    <div id="log" class="log">ready.</div>
+  </section>
+
+  <section class="stage">
+    <div class="toolbar">
+      <button id="zoomout" title="Zoom out (-)">−</button>
+      <span id="zoomlevel" class="zoomlevel">100%</span>
+      <button id="zoomin" title="Zoom in (+)">+</button>
+      <button id="fit" title="Fit to screen (0)">Fit</button>
+      <button id="reset" title="Reset (double-click)">Reset</button>
+      <div class="spacer"></div>
+      <button id="fullscreen">⛶ Fullscreen</button>
+      <button id="download" disabled>⬇ Download</button>
+    </div>
+    <div id="viewport" class="viewport">
+      <div id="placeholder" class="placeholder">
+        <div class="big">No media yet</div>
+        Pick a model, enter a prompt, and hit Generate.
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const logEl = $("log");
+let currentUrl = null, currentKind = null, mediaEl = null;
+let scale = 1, tx = 0, ty = 0;
+
+function log(msg, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = msg;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function clearLog() { logEl.innerHTML = ""; }
+
+// ---- key status ----
+fetch("/api/keystatus").then(r => r.json()).then(d => {
+  const chip = $("keychip");
+  if (d.has_key) { chip.textContent = "key: " + d.key_id_preview; chip.className = "keychip ok"; }
+  else { chip.textContent = "no key found"; chip.className = "keychip bad"; }
+}).catch(() => {});
+
+// ---- transform helpers ----
+function applyTransform() {
+  if (mediaEl) mediaEl.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  $("zoomlevel").textContent = Math.round(scale * 100) + "%";
+}
+function resetView() { scale = 1; tx = 0; ty = 0; applyTransform(); }
+function zoomBy(f) {
+  scale = Math.min(20, Math.max(0.1, scale * f));
+  applyTransform();
+}
+$("zoomin").onclick = () => zoomBy(1.2);
+$("zoomout").onclick = () => zoomBy(1 / 1.2);
+$("reset").onclick = resetView;
+$("fit").onclick = resetView;
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+  if (e.key === "+" || e.key === "=") zoomBy(1.2);
+  else if (e.key === "-") zoomBy(1 / 1.2);
+  else if (e.key === "0") resetView();
+});
+
+// ---- pan + wheel zoom on the viewport ----
+const vp = $("viewport");
+vp.addEventListener("wheel", (e) => {
+  if (!mediaEl) return;
+  e.preventDefault();
+  zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1);
+}, { passive: false });
+let dragging = false, sx = 0, sy = 0;
+vp.addEventListener("pointerdown", (e) => {
+  if (!mediaEl || currentKind === "video") return; // let video controls work
+  dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
+  vp.classList.add("dragging"); vp.setPointerCapture(e.pointerId);
+});
+vp.addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  tx = e.clientX - sx; ty = e.clientY - sy; applyTransform();
+});
+vp.addEventListener("pointerup", () => { dragging = false; vp.classList.remove("dragging"); });
+vp.addEventListener("dblclick", resetView);
+
+$("fullscreen").onclick = () => {
+  if (vp.requestFullscreen) vp.requestFullscreen();
+};
+
+// ---- show media ----
+function showMedia(url, kind) {
+  currentUrl = url; currentKind = kind;
+  vp.querySelectorAll(".media, .placeholder").forEach(n => n.remove());
+  mediaEl = document.createElement(kind === "video" ? "video" : "img");
+  mediaEl.className = "media";
+  mediaEl.src = url;
+  if (kind === "video") { mediaEl.controls = true; mediaEl.autoplay = true; mediaEl.loop = true; mediaEl.playsInline = true; }
+  vp.appendChild(mediaEl);
+  resetView();
+  $("download").disabled = false;
+}
+function showPlaceholder(html) {
+  vp.querySelectorAll(".media, .placeholder").forEach(n => n.remove());
+  mediaEl = null; currentUrl = null;
+  const p = document.createElement("div");
+  p.className = "placeholder"; p.innerHTML = html;
+  vp.appendChild(p);
+  $("download").disabled = true;
+}
+
+$("download").onclick = () => {
+  if (!currentUrl) return;
+  const ext = currentKind === "video" ? "mp4" : "png";
+  const name = `higgsfield-${Date.now()}.${ext}`;
+  window.location.href = `/api/download?url=${encodeURIComponent(currentUrl)}&name=${encodeURIComponent(name)}`;
+};
+
+// ---- generate + poll ----
+const TERMINAL = new Set(["completed", "failed", "nsfw", "canceled"]);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+$("go").onclick = async () => {
+  const model = $("model").value;
+  const prompt = $("prompt").value.trim();
+  if (!prompt) { log("prompt is empty.", "err"); return; }
+
+  $("go").disabled = true;
+  clearLog();
+  showPlaceholder('<div class="spinner"></div><div>submitting…</div>');
+  log(`model: ${model}`, "info");
+  log(`prompt: ${prompt}`);
+
+  try {
+    const res = await fetch("/api/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, prompt }),
+    });
+    const job = await res.json();
+
+    if (!res.ok || job.error || job.detail) {
+      const msg = job.error || job.detail || `HTTP ${job._http_status || res.status}`;
+      log("error: " + msg, "err");
+      if (String(msg).toLowerCase().includes("credential"))
+        log("→ the API key was rejected (invalid/expired). Update .env with a valid key.", "err");
+      showPlaceholder(`<div class="big">Request failed</div>${escapeHtml(String(msg))}`);
+      return;
+    }
+
+    const kind = job._kind;
+    if (!job.status_url) { // some models may return the result inline
+      const url = pickUrl(job);
+      if (url) { log("done (immediate).", "ok"); showMedia(url, kind); }
+      else { log("no status_url and no media in response.", "err"); log(JSON.stringify(job).slice(0, 400)); }
+      return;
+    }
+
+    log("request: " + (job.request_id || "?"), "info");
+    log("queued — polling…");
+
+    let delay = 2000;
+    while (true) {
+      await sleep(delay);
+      const sres = await fetch("/api/status?url=" + encodeURIComponent(job.status_url));
+      const st = await sres.json();
+      log("status: " + (st.status || st.detail || JSON.stringify(st).slice(0, 120)));
+      if (TERMINAL.has(st.status)) {
+        if (st.status === "completed") {
+          const url = pickUrl(st);
+          if (url) { log("completed ✓", "ok"); showMedia(url, kind); }
+          else { log("completed but no media url found.", "err"); log(JSON.stringify(st).slice(0, 400)); }
+        } else {
+          log("ended: " + st.status + (st.error ? " — " + st.error : ""), "err");
+          showPlaceholder(`<div class="big">${st.status}</div>${escapeHtml(st.error || "")}`);
+        }
+        break;
+      }
+      delay = Math.min(delay * 1.4, 10000);
+    }
+  } catch (err) {
+    log("client error: " + err, "err");
+    showPlaceholder(`<div class="big">Error</div>${escapeHtml(String(err))}`);
+  } finally {
+    $("go").disabled = false;
+  }
+};
+
+function pickUrl(obj) {
+  if (obj.images && obj.images[0] && obj.images[0].url) return obj.images[0].url;
+  if (obj.video && obj.video.url) return obj.video.url;
+  if (obj.image && obj.image.url) return obj.image.url;
+  if (obj.url) return obj.url;
+  return null;
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+</script>
+</body>
+</html>
